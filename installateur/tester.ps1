@@ -17,9 +17,41 @@ function Verifier($condition, $texte) {
     Write-Host "OK : $texte"
 }
 
+Add-Type @"
+using System;
+using System.Text;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class Fenetres {
+    delegate bool Rappel(IntPtr h, IntPtr p);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Rappel r, IntPtr p);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+    public static List<string> Lister(uint cible) {
+        var liste = new List<string>();
+        EnumWindows((h, p) => {
+            uint pid;
+            GetWindowThreadProcessId(h, out pid);
+            if (pid == cible) {
+                var titre = new StringBuilder(200);
+                var classe = new StringBuilder(200);
+                GetWindowText(h, titre, 200);
+                GetClassName(h, classe, 200);
+                liste.Add(titre + "|" + classe + "|" + IsWindowVisible(h));
+            }
+            return true;
+        }, IntPtr.Zero);
+        return liste;
+    }
+}
+"@
+
 function Fenetre($p) {
-    $p.Refresh()
-    $p.MainWindowHandle -ne 0
+    $liste = [Fenetres]::Lister($p.Id)
+    Write-Host ($liste -join "`n")
+    [bool]($liste | Where-Object { $_ -like "Mixeur|*|True" })
 }
 
 $installer = Start-Process "sortie\Mixeur-Installation.exe" "/VERYSILENT /SUPPRESSMSGBOXES /TASKS=demarrage" -Wait -PassThru

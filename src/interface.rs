@@ -96,7 +96,9 @@ impl Interface {
                 coupures: 0,
             },
             page: Page::Entree,
-            bureau: Bureau::new(ctx).ok(),
+            bureau: Bureau::new(ctx)
+                .inspect_err(|e| eprintln!("Icône : {e}"))
+                .ok(),
             demarrage: bureau::demarrage_actif(),
             cacher: reduit,
             affichee: false,
