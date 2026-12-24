@@ -21,4 +21,14 @@ fn main() {
     };
     let sortie = Path::new(&env::var("OUT_DIR").unwrap()).join("pack.rs");
     fs::write(sortie, format!("const PACK: Option<&[u8]> = {code};")).unwrap();
+
+    if env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows") {
+        let mut ressources = winresource::WindowsResource::new();
+        ressources.set_icon("assets/icone.ico");
+        ressources.set("ProductName", "Mixeur");
+        ressources.set("FileDescription", "Mixeur");
+        if let Err(e) = ressources.compile() {
+            println!("cargo:warning=Icône non intégrée : {e}");
+        }
+    }
 }

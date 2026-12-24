@@ -4,10 +4,11 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use eframe::egui::{
     self, Align, Align2, Button, Color32, ComboBox, CornerRadius, FontId, Frame, Layout, Margin,
-    ProgressBar, RichText, ScrollArea, Sense, Slider, Stroke, Ui, vec2,
+    ProgressBar, RichText, ScrollArea, Sense, Slider, Stroke, Ui, ViewportCommand, vec2,
 };
 
 use crate::bruit::{self, Analyse, Empreinte};
+use crate::bureau::{self, Action, Bureau};
 use crate::calibration::{Calibration, ETAPES, Resultat};
 use crate::config::Config;
 use crate::courbe::{self, Editeur};
@@ -54,6 +55,12 @@ pub struct Interface {
     erreur_micro: Option<String>,
     niveaux: Niveaux,
     page: Page,
+    bureau: Option<Bureau>,
+    demarrage: bool,
+    cacher: bool,
+    trames: u32,
+    quitter: bool,
+    avis: bool,
     editeur: Editeur,
     calibration: Option<Calibration>,
     bilan: Option<Result<(Resultat, Reglages)>>,
@@ -65,7 +72,7 @@ pub struct Interface {
 }
 
 impl Interface {
-    pub fn new(ctx: &egui::Context) -> Self {
+    pub fn new(ctx: &egui::Context, reduit: bool) -> Self {
         style(ctx);
         let son = Son::new().ok();
         let config = Config::charger();
@@ -89,6 +96,12 @@ impl Interface {
                 coupures: 0,
             },
             page: Page::Entree,
+            bureau: Bureau::new(ctx).ok(),
+            demarrage: bureau::demarrage_actif(),
+            cacher: reduit,
+            trames: 0,
+            quitter: false,
+            avis: false,
             editeur: Editeur::default(),
             calibration: None,
             bilan: None,
@@ -602,6 +615,7 @@ impl Interface {
                 let bouton = Button::new(texte).fill(fond).min_size(vec2(130.0, 30.0));
                 let libre = self.calibration.is_none();
                 *muet ^= ui.add_enabled(libre, bouton).clicked();
+                ui.menu_button("Options", |ui| self.options(ui));
             });
         });
         ui.separator();
@@ -612,6 +626,95 @@ impl Interface {
             });
         }
         ui.add_space(4.0);
+    }
+
+    fn options(&mut self, ui: &mut Ui) {
+        ui.set_min_width(300.0);
+        let mut demarrage = self.demarrage;
+        if ui
+            .checkbox(&mut demarrage, "Lancer Mixeur au démarrage de Windows")
+            .changed()
+        {
+            let _ = bureau::regler_demarrage(demarrage);
+            self.demarrage = bureau::demarrage_actif();
+        }
+        ui.checkbox(
+            &mut self.config.rester_actif,
+            "Rester actif quand je ferme la fenêtre",
+        );
+        ui.separator();
+        if ui.button("Quitter Mixeur").clicked() {
+            self.quitter = true;
+        }
+        ui.label(
+            RichText::new(concat!("Version ", env!("CARGO_PKG_VERSION")))
+                .size(12.0)
+                .color(DISCRET),
+        );
+    }
+
+    fn gerer_bureau(&mut self, ctx: &egui::Context) {
+        let libre = self.calibration.is_none();
+        let muet = self.config.reglages.muet;
+        if let Some(bureau) = &mut self.bureau {
+            for action in bureau.actions() {
+                match action {
+                    Action::Ouvrir => {
+                        self.cacher = false;
+                        ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+                        ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+                        ctx.send_viewport_cmd(ViewportCommand::Focus);
+                    }
+                    Action::Muet if libre => self.config.reglages.muet ^= true,
+                    Action::Muet => {}
+                    Action::Quitter => self.quitter = true,
+                }
+            }
+            bureau.afficher(self.config.reglages.muet);
+        }
+        if muet != self.config.reglages.muet {
+            self.appliquer();
+        }
+        self.trames = self.trames.saturating_add(1);
+        if self.cacher && self.bureau.is_some() && self.trames > 2 {
+            self.cacher = false;
+            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+        }
+        if self.quitter {
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+        }
+    }
+
+    fn gerer_fermeture(&mut self, ui: &Ui) {
+        let demande = ui.input(|i| i.viewport().close_requested());
+        let garder = self.config.rester_actif && self.cable && self.bureau.is_some();
+        if demande && garder && !self.quitter {
+            ui.send_viewport_cmd(ViewportCommand::CancelClose);
+            if self.config.prevenu {
+                self.cacher = true;
+            } else {
+                self.avis = true;
+            }
+        }
+        if !self.avis {
+            return;
+        }
+        egui::Modal::new(egui::Id::unique("avis")).show(ui, |ui| {
+            ui.set_width(380.0);
+            ui.label(RichText::new("Mixeur reste actif").size(20.0).strong());
+            ui.label("Ton micro continue de passer par l'app. Tu la retrouves près de l'horloge de Windows : un clic sur son icône rouvre la fenêtre, un clic droit permet de quitter.");
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if bouton_principal(ui, "D'accord").clicked() {
+                    self.config.prevenu = true;
+                    self.avis = false;
+                    self.cacher = true;
+                }
+                if ui.button("Quitter Mixeur").clicked() {
+                    self.quitter = true;
+                }
+            });
+        });
     }
 
     fn page_egaliseur(&mut self, ui: &mut Ui) {
@@ -711,6 +814,7 @@ impl eframe::App for Interface {
         let reduite = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
         ctx.request_repaint_after(Duration::from_millis(if reduite { 500 } else { 33 }));
 
+        self.gerer_bureau(ctx);
         if !self.cable {
             return;
         }
@@ -738,6 +842,7 @@ impl eframe::App for Interface {
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        self.gerer_fermeture(ui);
         let avant = self.config.reglages;
         egui::CentralPanel::default()
             .frame(Frame::new().fill(FOND).inner_margin(Margin::same(16)))

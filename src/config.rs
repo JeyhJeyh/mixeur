@@ -8,12 +8,26 @@ use serde::{Deserialize, Serialize};
 use crate::bruit::Empreinte;
 use crate::dsp::Reglages;
 
-#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub micro: Option<String>,
     pub reglages: Reglages,
     pub empreinte: Option<Empreinte>,
+    pub rester_actif: bool,
+    pub prevenu: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            micro: None,
+            reglages: Reglages::default(),
+            empreinte: None,
+            rester_actif: true,
+            prevenu: false,
+        }
+    }
 }
 
 impl Config {
