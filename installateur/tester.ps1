@@ -25,8 +25,16 @@ if ($LASTEXITCODE -ne 0) { throw "ECHEC : telechargement de Mesa" }
 7z x mesa.7z -omesa | Out-Null
 Copy-Item mesa\x64\opengl32.dll, mesa\x64\libgallium_wgl.dll $dossier
 
-$app = Start-Process $exe "--reduit" -PassThru
+$env:GALLIUM_DRIVER = "llvmpipe"
+$env:RUST_BACKTRACE = "1"
+$app = Start-Process $exe "--reduit" -PassThru -RedirectStandardError erreurs.txt
+$null = $app.Handle
 Start-Sleep 12
+if ($app.HasExited) {
+    Write-Host "Code de sortie : $($app.ExitCode)"
+    Get-Content erreurs.txt
+    Get-ChildItem mesa\x64 | Select-Object -ExpandProperty Name
+}
 Verifier (-not $app.HasExited) "l'app reste lancee"
 Verifier (-not (Fenetre $app)) "fenetre cachee au demarrage"
 
