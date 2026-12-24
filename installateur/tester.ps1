@@ -4,8 +4,16 @@ $exe = "$dossier\Mixeur.exe"
 $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Mixeur.lnk"
 $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 
+function Capturer {
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $ecran = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $image = New-Object System.Drawing.Bitmap $ecran.Width, $ecran.Height
+    [System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+    $image.Save("$PWD\capture.png")
+}
+
 function Verifier($condition, $texte) {
-    if (-not $condition) { throw "ECHEC : $texte" }
+    if (-not $condition) { Capturer; throw "ECHEC : $texte" }
     Write-Host "OK : $texte"
 }
 
@@ -43,11 +51,7 @@ Verifier ($second.WaitForExit(10000)) "une seule app a la fois"
 Start-Sleep 4
 Verifier (Fenetre $app) "relancer l'app rouvre la fenetre"
 
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$ecran = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-$image = New-Object System.Drawing.Bitmap $ecran.Width, $ecran.Height
-[System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
-$image.Save("$PWD\capture.png")
+Capturer
 
 Start-Process "$dossier\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
 Start-Sleep 3
