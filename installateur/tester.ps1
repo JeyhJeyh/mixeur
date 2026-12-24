@@ -1,0 +1,49 @@
+$ErrorActionPreference = "Stop"
+$dossier = "$env:LOCALAPPDATA\Programs\Mixeur"
+$exe = "$dossier\Mixeur.exe"
+$menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Mixeur.lnk"
+$run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+
+function Verifier($condition, $texte) {
+    if (-not $condition) { throw "ECHEC : $texte" }
+    Write-Host "OK : $texte"
+}
+
+function Fenetre($p) {
+    $p.Refresh()
+    $p.MainWindowHandle -ne 0
+}
+
+$installer = Start-Process "sortie\Mixeur-Installation.exe" "/VERYSILENT /SUPPRESSMSGBOXES /TASKS=demarrage" -Wait -PassThru
+Verifier ($installer.ExitCode -eq 0) "installation"
+Verifier (Test-Path $exe) "programme installe"
+Verifier (Test-Path $menu) "raccourci dans le menu Demarrer"
+Verifier ((Get-ItemProperty $run).Mixeur -eq "`"$exe`" --reduit") "demarrage avec Windows"
+
+gh release download --repo pal1000/mesa-dist-win --pattern "*release-msvc.7z" --output mesa.7z
+if ($LASTEXITCODE -ne 0) { throw "ECHEC : telechargement de Mesa" }
+7z x mesa.7z -omesa | Out-Null
+Copy-Item mesa\x64\opengl32.dll, mesa\x64\libgallium_wgl.dll $dossier
+
+$app = Start-Process $exe "--reduit" -PassThru
+Start-Sleep 12
+Verifier (-not $app.HasExited) "l'app reste lancee"
+Verifier (-not (Fenetre $app)) "fenetre cachee au demarrage"
+
+$second = Start-Process $exe -PassThru
+Verifier ($second.WaitForExit(10000)) "une seule app a la fois"
+Start-Sleep 4
+Verifier (Fenetre $app) "relancer l'app rouvre la fenetre"
+
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$ecran = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$image = New-Object System.Drawing.Bitmap $ecran.Width, $ecran.Height
+[System.Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+$image.Save("$PWD\capture.png")
+
+Start-Process "$dossier\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
+Start-Sleep 3
+Verifier ($app.HasExited) "la desinstallation ferme l'app"
+Verifier (-not (Test-Path $exe)) "programme supprime"
+Verifier (-not (Test-Path $menu)) "raccourci supprime"
+Verifier ($null -eq (Get-ItemProperty $run).Mixeur) "demarrage automatique supprime"

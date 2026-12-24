@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    branches: [main]
+    branches: [main, "essai-*"]
     tags: ["v*"]
 
 permissions:
@@ -11,6 +11,8 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - name: Rust
@@ -22,16 +24,32 @@ jobs:
       - name: Compilation
         shell: bash
         run: cargo build --release --locked
+      - name: Installateur
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$version" installateur\mixeur.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Essai sur Windows
+        shell: pwsh
+        timeout-minutes: 6
+        run: installateur\tester.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: essai
+          path: |
+            capture.png
+            sortie/Mixeur-Installation.exe
+          if-no-files-found: ignore
       - name: Publication
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir sortie
-          cp target/release/mixeur.exe sortie/Mixeur.exe
+          cp target/release/mixeur.exe sortie/Mixeur-portable.exe
           cp LICENCES-TIERCES.txt sortie/
-          (cd sortie && sha256sum Mixeur.exe > Mixeur.exe.sha256)
+          (cd sortie && sha256sum *.exe > SHA256.txt)
           if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" --verify-tag --title "Mixeur $GITHUB_REF_NAME" --notes-file NOTES.md
           fi

@@ -6,14 +6,14 @@ Application Windows qui améliore ta voix pour Discord et les jeux, et règle le
 
 ## Télécharger
 
-Prends **Mixeur.exe** dans la dernière version publiée, page [Releases](../../releases/latest). Windows 10 ou 11, 64 bits.
+Prends **Mixeur-Installation.exe** dans la dernière version publiée, page [Releases](../../releases/latest). Windows 10 ou 11, 64 bits.
 
-1. Lance `Mixeur.exe`. L'app n'est pas signée : si Windows affiche un avertissement, clique sur **Informations complémentaires**, puis **Exécuter quand même**.
+1. Lance `Mixeur-Installation.exe`. L'app n'est pas signée : si Windows affiche un avertissement, clique sur **Informations complémentaires**, puis **Exécuter quand même**.
 2. Au premier lancement, accepte l'installation de VB-CABLE (le micro virtuel), puis redémarre le PC.
 3. Dans Discord, choisis `CABLE Output` comme périphérique d'entrée et désactive sa suppression de bruit.
 4. Dans Mixeur, clique sur **Apprendre le bruit**, puis sur **Calibrer ma voix**.
 
-Laisse l'app ouverte ou réduite : la fermer coupe le micro.
+Quand tu fermes la fenêtre, l'app reste active près de l'horloge et ton micro continue de marcher. Pour l'arrêter, fais un clic droit sur son icône, puis **Quitter**. Le menu **Options** permet de la lancer avec Windows.
 
 ## Fonctions
 
@@ -45,11 +45,13 @@ cargo run --release
 
 Il faut Rust (stable) et les outils C++ de Visual Studio.
 
+GitHub crée l'installateur avec Inno Setup (`installateur/mixeur.iss`) et l'essaie sur Windows.
+
 Pour publier une version, change `version` dans `Cargo.toml`, mets `NOTES.md` à jour, puis pousse un tag :
 
 ```
-git tag v0.1.1
-git push origin v0.1.1
+git tag v0.2.1
+git push origin v0.2.1
 ```
 
 ## VB-CABLE et bibliothèques
