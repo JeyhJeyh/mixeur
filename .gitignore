@@ -1,3 +1,13 @@
 /target
+/sortie
+/mesa
 /_to_delete
+/capture.png
+*.7z
+*.exe
 *.wav
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+/erreurs.txt

@@ -58,7 +58,7 @@ pub struct Interface {
     bureau: Option<Bureau>,
     demarrage: bool,
     cacher: bool,
-    trames: u32,
+    affichee: bool,
     quitter: bool,
     avis: bool,
     editeur: Editeur,
@@ -96,10 +96,12 @@ impl Interface {
                 coupures: 0,
             },
             page: Page::Entree,
-            bureau: Bureau::new(ctx).ok(),
+            bureau: Bureau::new(ctx)
+                .inspect_err(|e| eprintln!("Icône : {e}"))
+                .ok(),
             demarrage: bureau::demarrage_actif(),
             cacher: reduit,
-            trames: 0,
+            affichee: false,
             quitter: false,
             avis: false,
             editeur: Editeur::default(),
@@ -675,8 +677,7 @@ impl Interface {
         if muet != self.config.reglages.muet {
             self.appliquer();
         }
-        self.trames = self.trames.saturating_add(1);
-        if self.cacher && self.bureau.is_some() && self.trames > 2 {
+        if self.cacher && self.bureau.is_some() && self.affichee {
             self.cacher = false;
             ctx.send_viewport_cmd(ViewportCommand::Visible(false));
         }
@@ -842,6 +843,7 @@ impl eframe::App for Interface {
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        self.affichee = true;
         self.gerer_fermeture(ui);
         let avant = self.config.reglages;
         egui::CentralPanel::default()
